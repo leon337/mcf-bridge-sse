@@ -34,6 +34,7 @@ const post = async (a, p, body) => { const r = await fetch(base + p, {method:'PO
 // health exposes commit + store
 const health = await (await fetch(base + '/health')).json();
 check('health commit+store+version', health.commit === 'testcommit123' && health.store === 'MemoryStore' && !!health.version);
+check('health exposes scopes, no send for pilot', JSON.stringify(health.agents.leonardo.scopes)===JSON.stringify(['read','ack','presence']));
 
 // 1. pilot token cannot send, can read/ack
 check('pilot send forbidden 403', (await post('leonardo','/send',{id:'x1',to:'atlas',body:'oi'})).status === 403);
@@ -61,6 +62,12 @@ await post('carlos','/ack',{id:'m2'});
 check('cannot ack others queue', (await store.pending('leonardo')).some(m => m.id === 'm2'));
 const mismatch = await fetch(base + '/events?agent=leonardo', {headers: H('carlos')});
 check('events agent mismatch 403', mismatch.status === 403);
+
+// scoped-id collision at recipient: same id from two senders, ack one only
+await post('leonardo','/ack',{id:'m1',from:'atlas'});
+const remaining=(await store.pending('leonardo')).filter(m=>m.id==='m1');
+check('ack scoped by sender (collision safe)', remaining.length===1 && remaining[0].from==='carlos');
+await post('leonardo','/ack',{id:'m1',from:'carlos'});
 
 // ack deletes (no retention)
 await post('leonardo','/ack',{id:'m2'});
