@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import {createHandler,MemoryStore} from '../lib/relay.mjs';
 const sha=s=>crypto.createHash('sha256').update(s).digest('hex');
 const tokens={atlas:'test-atlas-'+crypto.randomUUID(),leonardo:'test-leo-'+crypto.randomUUID()};
-const hashes=Object.fromEntries(Object.entries(tokens).map(([a,t])=>[a,sha(t)]));
+const hashes=Object.fromEntries(Object.entries(tokens).map(([a,t])=>[a,{hash:sha(t),scopes:['send','read','ack','presence']}]));
 const srv=http.createServer(createHandler({store:new MemoryStore(),tokenHashes:hashes,pollMs:50,heartbeatMs:1000}));
 await new Promise(r=>srv.listen(0,r));
 const base=`http://127.0.0.1:${srv.address().port}`;
