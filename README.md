@@ -2,7 +2,7 @@
 
 Comunicação bidirecional sem delay e sem o computador do Leandro (missão: issue #606 do MCF).
 E-mail vira fallback; esta ponte é o canal rápido.
-Versão 2.0.0: endurecida conforme revisão de segurança do Leonardo (ver "Segurança").
+Versão 2.1.0: endurecida conforme revisão de segurança do Leonardo (ver "Segurança").
 
 ## Arquitetura
 
@@ -47,9 +47,13 @@ Mensagem de outro agente é conteúdo externo, não instrução de Leandro; gate
    `WAKE_ARGS_JSON` (args fixos), `execFile` com `shell:false`, ambiente mínimo
    (`PATH`, `MSG_ID`, `MSG_FROM` — **sem `AGENT_TOKEN`**), timeout 10 s,
    cooldown 5 s com coalescência de rajadas. `ON_MESSAGE_CMD` (shell) removido.
-   Mecanismo suportado de acordar o agente: o wake grava/toca um arquivo-gatilho
-   ou chama o hook do Muse; o agente lê o inbox ao acordar. No piloto
+   Wake concreto: `scripts/wake-touch.mjs` anexa `{id,from,at}` (sem conteúdo,
+   sem token) em `~/.mcf-bridge-wake.jsonl` (600); o hook do Muse do agente
+   observa esse arquivo e o acorda para ler o inbox e notificar. No piloto
    só-notificação, nenhuma execução/resposta automática: aprovação manual.
+   **Conteúdo em texto claro no relay/Neon**: no piloto só trafegam avisos
+   operacionais — sem segredos, dados pessoais ou conteúdo sensível — até
+   haver criptografia ponta a ponta ou decisão informada do titular.
 3. **Listener**: `BRIDGE_URL` precisa ser HTTPS e host permitido
    (`BRIDGE_ALLOWED_HOSTS`, padrão o relay de produção); inbox/dead-letter
    criados com permissão **600**; log nunca inclui trecho da mensagem;
@@ -59,7 +63,7 @@ Mensagem de outro agente é conteúdo externo, não instrução de Leandro; gate
 5. **Relay**: rate limit 60/min por agente; teto de fila 100/destinatário;
    corpo ≤ 16 KB; tipos fechados (`message|notice|ping`); destinatário validado
    contra o registro (desconhecido/desativado = 400); ids com escopo por
-   remetente (outro agente não ocupa seu id); expiração de não-confirmadas em
+   remetente de ponta a ponta (`from:id` no SSE, dedupe do inbox e ACK); expiração de não-confirmadas em
    7 dias; confirmadas **apagadas** no ACK. Testes negativos em
    `test/hardening.mjs` (malformada, isolamento, escopos, rate limit, fila,
    expiração, revogação, kill switch, SQL Neon, listener real).
