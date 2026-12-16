@@ -28,7 +28,7 @@ const DEAD = process.env.DEADLETTER_PATH || `./deadletter-${AGENT_NAME}.jsonl`;
 const MAX_INBOX = Number(process.env.MAX_INBOX_BYTES || 5 * 1024 * 1024);
 const seen = new Set(fs.existsSync(INBOX)
   ? fs.readFileSync(INBOX, 'utf8').split('\n').filter(Boolean)
-      .map(l => { try { return JSON.parse(l).id; } catch { return null; } })
+      .map(l => { try { const m = JSON.parse(l); return `${m.from}:${m.id}`; } catch { return null; } })
   : []);
 const headers = {Authorization: `Bearer ${AGENT_TOKEN}`};
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -38,10 +38,10 @@ const wake = makeWaker({
   cooldownMs: Number(process.env.WAKE_COOLDOWN_MS || 5000),
 });
 
-async function ack(id){
+async function ack(id, from){
   await fetch(`${BRIDGE_URL}/ack`, {method: 'POST',
     headers: {...headers, 'Content-Type': 'application/json'},
-    body: JSON.stringify({id})}).catch(() => {});
+    body: JSON.stringify({id, from})}).catch(() => {});
 }
 function quarantine(raw, reason){
   appendLine600(DEAD, JSON.stringify({reason, at: Date.now(), raw: String(raw).slice(0, 2048)}));
@@ -70,21 +70,22 @@ for (;;){
         const problem = validateMessage(msg, {agentName: AGENT_NAME});
         if (problem){
           quarantine(data, problem);
-          if (typeof msg?.id === 'string') await ack(msg.id); // discard-ACK: never re-delivered
+          if (typeof msg?.id === 'string') await ack(msg.id, msg.from); // discard-ACK: never re-delivered
           continue;
         }
-        if (!seen.has(msg.id)){
+        const key = `${msg.from}:${msg.id}`;
+        if (!seen.has(key)){
           if (fileSize(INBOX) > MAX_INBOX){
             quarantine(data, 'inbox full');
-            await ack(msg.id);
+            await ack(msg.id, msg.from);
             continue;
           }
-          seen.add(msg.id);
+          seen.add(key);
           appendLine600(INBOX, JSON.stringify({...msg, received_at: Date.now()}));
           console.log(`[${AGENT_NAME}] <- ${msg.from} id=${msg.id} type=${msg.type || 'message'}`);
           wake(msg);
         }
-        await ack(msg.id);
+        await ack(msg.id, msg.from);
       }
     }
     throw new Error('stream closed');
